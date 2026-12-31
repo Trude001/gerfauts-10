@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Gerfauts – Remise -10 %</title>
+  <style>
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 20px; background: #111; color: #fff; }
+    main { max-width: 440px; margin: 0 auto; }
+    .card { background: #1d1f24; padding: 24px; border-radius: 14px; }
+    h1 { font-size: 22px; margin: 0 0 8px; }
+    label, legend { display: block; margin-top: 16px; padding: 0; font-size: 15px; color: #cbd5e1; }
+    fieldset { border: 0; margin: 0; padding: 0; }
+    input, select, button { width: 100%; margin-top: 6px; padding: 13px; border-radius: 8px; border: 2px solid transparent; font: inherit; font-size: 16px; }
+    button { cursor: pointer; font-weight: 700; color: #fff; }
+    button:disabled { opacity: .6; }
+    .restos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .restos button { background: #2b2f38; }
+    .restos button[aria-pressed="true"] { background: #14532d; border-color: #22c55e; }
+    #envoyer { margin-top: 22px; background: #15803d; }
+    #erreur { color: #fca5a5; margin: 12px 0 0; min-height: 1.2em; }
+    .info { font-size: 13px; color: #cbd5e1; margin: 16px 0 0; }
+    #badge { background: #15803d; padding: 24px; border-radius: 14px; text-align: center; }
+    #badge.expire { background: #991b1b; }
+    #logo { max-width: 140px; max-height: 70px; object-fit: contain; background: #fff; padding: 8px 12px; border-radius: 10px; }
+    #resto { font-size: 26px; font-weight: 800; margin: 8px 0; }
+    #jour { font-size: 24px; font-weight: 800; margin: 12px 0 0; }
+    #remise { font-size: 42px; font-weight: 900; margin: 6px 0; }
+    #titulaire, #personnes { font-size: 20px; font-weight: 700; margin: 4px 0; }
+    #horloge { font-size: 20px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+    #reconnu p { margin: 18px 0 0; font-weight: 700; color: #86efac; }
+    #oublier { background: transparent; padding: 6px 0; font-size: 14px; font-weight: 400; text-align: left; text-decoration: underline; }
+    #retour { margin-top: 18px; background: transparent; border-color: #fff; }
+  </style>
+</head>
+<body>
+<main>
+  <form class="card" id="formulaire" novalidate>
+    <h1>Les Gerfauts – Remise -10 %</h1>
+    <fieldset>
+      <legend>Votre restaurant</legend>
+      <div class="restos">
+        <button type="button" data-resto="Il Popolo" aria-pressed="false">1. Il Popolo</button>
+        <button type="button" data-resto="La Côte et l'Arête" aria-pressed="false">2. La Côte et l'Arête</button>
+      </div>
+    </fieldset>
+    <div id="reconnu" hidden>
+      <p>Lien personnel reconnu, rien à saisir.</p>
+      <button type="button" id="oublier">Utiliser ma licence à la place</button>
+    </div>
+    <div id="identite">
+    <label for="licence">Numéro de licence</label>
+    <input id="licence" autocomplete="off" autocapitalize="characters" maxlength="40">
+    <label for="nom">Nom de famille</label>
+    <input id="nom" autocomplete="family-name" maxlength="80">
+    </div>
+    <label for="nb">Personnes à table (5 maximum)</label>
+    <select id="nb">
+      <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+    </select>
+    <button id="envoyer">Valider</button>
+    <p id="erreur" role="alert"></p>
+    <p class="info">Le club enregistre votre nom, votre licence, le restaurant, la date et le nombre de personnes, pour suivre le partenariat. Vos identifiants restent mémorisés sur ce téléphone. Pour toute demande, contactez le club.</p>
+  </form>
+
+  <section id="badge" hidden>
+    <img id="logo" alt="">
+    <p id="resto"></p>
+    <div id="statut">LICENCIÉ GERFAUTS VALIDÉ</div>
+    <p id="remise">-10 %</p>
+    <p id="titulaire"></p>
+    <p id="personnes"></p>
+    <p id="jour"></p>
+    <p id="horloge"></p>
+    <button type="button" id="retour">Modifier</button>
+  </section>
+</main>
+
+<script>
+  const API_URL = 'REMPLACEZ_PAR_URL_WEB_APP_APPS_SCRIPT';
+  const LOGOS = {
+    'Il Popolo': 'logo-il-popolo.png',
+    "La Côte et l'Arête": 'logo-cote-arete.png',
+  };
+  const $ = (id) => document.getElementById(id);
+  const boutons = document.querySelectorAll('[data-resto]');
+  let restaurant = '';
+  let minuteur;
+
+  // La navigation privée peut interdire le stockage : la page doit marcher sans.
+  const lire = (cle) => { try { return localStorage.getItem(cle) || ''; } catch { return ''; } };
+  const garder = (cle, valeur) => { try { localStorage.setItem(cle, valeur); } catch { /* sans effet */ } };
+  $('licence').value = lire('gerfauts_licence');
+  $('nom').value = lire('gerfauts_nom');
+
+  // Le jeton est après le # : il n'est jamais transmis à l'hébergeur de la page.
+  let jeton = '';
+  const choisirJeton = (valeur) => {
+    jeton = valeur;
+    garder('gerfauts_jeton', valeur);
+    $('reconnu').hidden = !valeur;
+    $('identite').hidden = Boolean(valeur);
+  };
+  const jetonDuLien = () => new URLSearchParams(location.hash.slice(1)).get('p');
+  const oublierJeton = () => {
+    history.replaceState(null, '', location.pathname + location.search);
+    choisirJeton('');
+  };
+  choisirJeton(jetonDuLien() || lire('gerfauts_jeton'));
+  window.addEventListener('hashchange', () => { if (jetonDuLien()) choisirJeton(jetonDuLien()); });
+  $('oublier').addEventListener('click', oublierJeton);
+
+  boutons.forEach((bouton) => bouton.addEventListener('click', () => {
+    restaurant = bouton.dataset.resto;
+    boutons.forEach((b) => b.setAttribute('aria-pressed', String(b === bouton)));
+    $('erreur').textContent = '';
+  }));
+
+  $('formulaire').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const licence = $('licence').value.trim();
+    const nom = $('nom').value.trim();
+    $('erreur').textContent = '';
+    if (!restaurant) { $('erreur').textContent = 'Choisissez un restaurant.'; return; }
+    if (!jeton && (!licence || !nom)) { $('erreur').textContent = 'Saisissez votre numéro de licence et votre nom.'; return; }
+
+    $('envoyer').disabled = true;
+    $('envoyer').textContent = 'Vérification…';
+    try {
+      const reponse = await fetch(API_URL, {
+        method: 'POST',
+        body: JSON.stringify({ restaurant, nbPersonnes: $('nb').value, ...(jeton ? { jeton } : { licence, nom }) }),
+      });
+      const data = await reponse.json();
+      if (!data.ok) {
+        if (data.lienInvalide) oublierJeton();
+        $('erreur').textContent = data.message;
+        return;
+      }
+      if (!jeton) {
+        garder('gerfauts_licence', licence);
+        garder('gerfauts_nom', nom);
+      }
+      afficherBadge(data);
+    } catch {
+      $('erreur').textContent = 'Connexion impossible. Vérifiez votre réseau et réessayez.';
+    } finally {
+      $('envoyer').disabled = false;
+      $('envoyer').textContent = 'Valider';
+    }
+  });
+
+  function afficherBadge(data) {
+    const fin = Date.now() + data.expireDans * 1000;
+    const [a, m, j] = data.jour.split('-').map(Number);
+    $('badge').classList.remove('expire');
+    $('statut').textContent = 'LICENCIÉ GERFAUTS VALIDÉ';
+    $('remise').textContent = '-10 %';
+    $('logo').hidden = false;
+    $('logo').onerror = () => { $('logo').hidden = true; };
+    $('logo').src = LOGOS[data.restaurant];
+    $('resto').textContent = data.restaurant;
+    $('titulaire').textContent = data.titulaire;
+    $('personnes').textContent = `Table de ${data.nbPersonnes} personne${data.nbPersonnes > 1 ? 's' : ''}`;
+    $('jour').textContent = new Date(a, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    $('formulaire').hidden = true;
+    $('badge').hidden = false;
+
+    const tic = () => {
+      if (Date.now() >= fin) {
+        clearInterval(minuteur);
+        $('badge').classList.add('expire');
+        $('statut').textContent = 'BADGE EXPIRÉ';
+        $('remise').textContent = 'À revalider';
+        $('horloge').textContent = '';
+        return;
+      }
+      $('horloge').textContent = new Date().toLocaleTimeString('fr-FR');
+    };
+    clearInterval(minuteur);
+    minuteur = setInterval(tic, 1000);
+    tic();
+  }
+
+  $('retour').addEventListener('click', () => {
+    clearInterval(minuteur);
+    $('badge').hidden = true;
+    $('formulaire').hidden = false;
+  });
+</script>
+</body>
+</html>
